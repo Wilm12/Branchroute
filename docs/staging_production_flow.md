@@ -108,9 +108,13 @@ Production deployment command (example):
 docker-compose -f docker-compose.prod.yml up -d --build
 ```
 
-Architecture (production-style):
+Phase 1 production reconstruction target:
 
-Internet -> Load Balancer / Nginx -> Gunicorn Workers -> Django -> PostgreSQL (RDS or self-hosted) + Redis
+```text
+Internet -> Internet Gateway -> One EC2 in one public subnet -> Nginx -> Gunicorn -> Django -> PostgreSQL + Redis
+```
+
+Nginx is the public application entry point. Django/Gunicorn, PostgreSQL, and Redis communicate over the EC2 host's private Docker bridge network. PostgreSQL and Redis are not publicly exposed. This single-instance design is not highly available and does not provide multi-AZ resilience.
 
 ## 5. Reverse Proxy
 
@@ -172,8 +176,8 @@ Environments and differences:
   - Config: production-like settings with test data, feature toggles exercised.
   - Purpose: automated tests and manual QA.
 - Production:
-  - Config: strict secrets, monitoring, scaling, backups, high availability.
-  - Purpose: serve users with reliability and security.
+  - Config: strict secrets, monitoring, backups, and security appropriate to the deployed architecture.
+  - Purpose: serve users reliably and securely; the Phase 1 single-EC2 design is not highly available.
 
 Separation practices:
 
@@ -278,7 +282,7 @@ docker-compose -f docker-compose.prod.yml up -d --build
 
 Operating model:
 
-- Use a single EC2 instance for small deployments; for larger scale, use an autoscaling group behind a load balancer and a managed database (RDS).
+- Phase 1 uses one EC2 instance in one public subnet. Multiple instances, multiple Availability Zones, load balancing, and managed data services are possible future evolution only if requirements justify them; they are not current deployment components.
 - Use systemd or a watch script to ensure containers are restarted on host reboot.
 
 ## 10. HTTPS Deployment
@@ -365,19 +369,15 @@ Log best practices:
 - Use correlation IDs passed through HTTP headers to connect requests across services.
 - Keep logs for an appropriate retention (30–90 days) and configure lifecycle policies.
 
-## 13. Current Production Flow
+## 13. Phase 1 Production Deployment Flow
 
-Typical deployment flow used for Sundowns production:
+The reconstructed Phase 1 runtime is a single EC2 host running Docker Compose; it does not include a load balancer or image registry unless introduced by a later, separately approved change.
 
-1. Developer opens PR → automated tests run in GitHub Actions.
-2. Merge to `main` triggers image build and push to registry.
-3. Deploy job SSHes to EC2 and runs `docker-compose -f docker-compose.prod.yml pull` and `up -d`.
-4. Load balancer health checks `/health/` and rotates traffic only to healthy hosts.
-5. Centralized logs and alerts monitor errors and performance.
+```text
+GitHub Actions -> Secure deployment to EC2 -> Docker Compose -> Nginx -> Gunicorn -> Django -> PostgreSQL / Redis
+```
 
-Flow diagram (simplified):
-
-GitHub Actions -> Registry (ECR/DockerHub) -> EC2 Host -> Docker Compose -> Nginx -> Gunicorn -> Postgres/Redis
+Nginx receives supporter HTTPS requests. Docker health checks and application health endpoints validate the deployed services; no load balancer rotates traffic between hosts. Monitoring is a separate observability layer, not part of the supporter request path.
 
 ## 14. Lessons Learned
 
@@ -393,13 +393,18 @@ Operational examples encountered during rollout:
 - Issue: failing requests due to missing `X-Forwarded-Proto` — fix: ensure Nginx sets forwarding headers and Django's `SECURE_PROXY_SSL_HEADER` is configured.
 - Issue: long cold starts on workers — fix: pre-warm caches in staging and tune Gunicorn worker count.
 
-## 15. Future Improvements
+## 15. Future Evolution
 
-- Move database to RDS for managed backups and automated multi-AZ failover.
-- Use an autoscaling group + Application Load Balancer for zero-downtime deploys.
-- Adopt OIDC or ephemeral credentials for GitHub Actions to EC2 deployments.
-- Migrate logs/metrics to a SaaS observability solution for faster triage.
-- Introduce feature flags for safer rollouts and A/B experiments.
+The following are possible future options, not Phase 1 requirements. Evaluate them only if availability, scale, security, or operational needs justify the added complexity and cost:
+
+- Multiple EC2 instances in multiple Availability Zones, potentially behind an Application Load Balancer.
+- Separate private application/data subnets.
+- Managed PostgreSQL such as RDS, potentially with multi-AZ failover.
+- Managed Redis such as ElastiCache.
+- Container orchestration such as ECS/EKS.
+- OIDC or ephemeral credentials for GitHub Actions deployments.
+- Centralized/SaaS observability where it provides operational value.
+- Feature flags for safer application releases.
 
 ---
 

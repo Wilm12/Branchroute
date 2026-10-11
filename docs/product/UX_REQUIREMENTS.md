@@ -2,7 +2,7 @@
 
 ## Mobile-First UX & Responsive Design
 
-**Project:** Sundowns WPA  
+**Project:** BranchRoute  
 **Status:** Active  
 **Scope:** Supporter-facing workflows and branch administration across mobile, tablet, and desktop devices
 
