@@ -36,6 +36,26 @@ Nothing from the BranchRoute application runtime is deployed in Phase 1. Do not 
 
 The Console exercise is not “click until it works.” For every resource, record what the AWS service does, why BranchRoute needs it, its dependencies, what the configuration means, its security implications, how to validate it, and how the concept maps to AWS CLI and possible later automation/IaC.
 
+## Phase 1 mandatory resource tagging convention
+
+Apply these five exact, case-sensitive key/value pairs to every BranchRoute Phase 1 AWS resource that supports tagging:
+
+| Tag key | Required value |
+|---|---|
+| `Project` | `BranchRoute` |
+| `Environment` | `production` |
+| `Owner` | `BranchRoute` |
+| `ManagedBy` | `aws-console` |
+| `CostCenter` | `branchroute-production` |
+
+Keep the existing resource-specific `Name` tags and naming conventions in this runbook; they are separate from these five canonical tags. Do not substitute tag key/value casing or add other mandatory tag keys without an approved change.
+
+Apply the five tags to taggable foundation resources: the VPC, subnet, Internet Gateway, route table, security group, EC2 instance, EBS volume(s), and Elastic IP if one is separately approved. Use tag-on-create when the relevant AWS API and Console workflow expose that capability. The EC2 APIs support tag specifications at creation for these resource types where offered; verify the individual Console form/resource operation rather than assuming all resources share the same tagging workflow.
+
+Some configuration values and relationships are not separate taggable resources in this plan: the selected Availability Zone, CIDR values, VPC DNS attributes, route entries, and subnet/route-table associations. Tag the containing AWS resource where supported and record these configuration values in the actual configuration evidence. Do not imply that an individual route, association, or attribute has received the five tags.
+
+If the Console workflow only permits tagging a supported resource immediately after creation, apply the five tags before continuing to the next provisioning gate and verify each key/value in the resource details. Record any resource-specific inability to tag and stop for review rather than claiming compliance. `ManagedBy=aws-console` describes this initial Console-first stage; if a later approved phase changes resource management to AWS CLI, Terraform, or another automation mechanism, review and update this tag convention through the appropriate approval process. This does not select IaC or change the current workflow.
+
 ---
 
 # Gate G0 — Pre-flight: account and region safety
@@ -111,9 +131,9 @@ In the AWS Console, open **VPC → Your VPCs → Create VPC** and create a VPC w
 - no IPv6 CIDR unless separately approved;
 - DNS resolution enabled;
 - DNS hostnames enabled;
-- tags identifying Project `BranchRoute`, Environment `production`, Owner `BranchRoute`, and the agreed cost center/management ownership.
+- all five tags in the canonical Phase 1 mandatory resource tagging convention above.
 
-Record the VPC ID and the exact DNS and tag settings in the configuration record.
+Record the VPC ID and the exact DNS and tag settings in the configuration record. If any required tag is applied after VPC creation because of the selected Console workflow, apply and validate it before proceeding.
 
 ### Validate in the Console
 
@@ -123,7 +143,7 @@ Open the VPC details and confirm:
 - the CIDR is `10.20.0.0/16`;
 - DNS resolution is enabled;
 - DNS hostnames are enabled;
-- tags are correct.
+- the Name tag and all five canonical mandatory tags are present with exact case-sensitive values.
 
 ### Gate G2
 
@@ -133,11 +153,11 @@ Pass only when the VPC exists and all configuration above has been verified.
 
 # Gate G3 — Create and attach the Internet Gateway
 
-In **VPC → Internet Gateways**, create an Internet Gateway named `branchroute-prod-igw`, apply the agreed project/environment/management tags, and attach it to the VPC created at G2.
+In **VPC → Internet Gateways**, create an Internet Gateway named `branchroute-prod-igw`, apply all five canonical mandatory tags, and attach it to the VPC created at G2. Use tag-on-create if exposed by the Console; otherwise tag the gateway immediately after creation and validate before proceeding.
 
 ### Validate in the Console
 
-Confirm the Internet Gateway state is **Attached** and the attached VPC ID matches the BranchRoute VPC.
+Confirm the Internet Gateway state is **Attached**, the attached VPC ID matches the BranchRoute VPC, and its Name plus five canonical mandatory tags have the exact expected values.
 
 ### Gate G3
 
@@ -158,7 +178,7 @@ In **VPC → Subnets → Create subnet**, create exactly one subnet with:
 - IPv4 subnet CIDR: `10.20.1.0/24`;
 - Name tag: `branchroute-prod-public-1a` (or the recorded AZ-specific name);
 - Map public IPv4 on launch: enabled;
-- project/environment/owner tags as agreed.
+- all five canonical mandatory tags from the Phase 1 tagging convention above.
 
 ### Validate in the Console
 
@@ -168,6 +188,7 @@ Confirm:
 - the CIDR is `10.20.1.0/24`;
 - it is in the selected single AZ;
 - public IPv4 auto-assignment is enabled;
+- its Name tag and all five canonical mandatory tags have the exact expected values;
 - exactly one Phase 1 public subnet is being created.
 
 ### Gate G4
@@ -178,7 +199,7 @@ Pass only when the subnet matches the specification and the one-public-subnet de
 
 # Gate G5 — Create and associate the public route table
 
-In **VPC → Route Tables**, create `branchroute-prod-public-rt` in the BranchRoute VPC and apply the agreed tags.
+In **VPC → Route Tables**, create `branchroute-prod-public-rt` in the BranchRoute VPC and apply all five canonical mandatory tags. If tags cannot be entered in the create flow, apply and validate them immediately after creation. Route entries and the subnet association are configuration of the route table and subnet, not additional resources to which this runbook applies the mandatory tags independently.
 
 Add the route:
 
@@ -195,7 +216,8 @@ Confirm:
 
 - the local route for `10.20.0.0/16` exists;
 - the default route `0.0.0.0/0` targets the BranchRoute Internet Gateway and is active;
-- the BranchRoute public subnet is explicitly associated with this route table.
+- the BranchRoute public subnet is explicitly associated with this route table; and
+- the route table Name tag and five canonical mandatory tags are present and exact.
 
 ### Gate G5
 
@@ -207,7 +229,7 @@ Pass only when both routes are correct and the subnet association is verified.
 
 **Stop here if the SSH administration source/method has not been decided.** Do not use `0.0.0.0/0` for SSH.
 
-In **VPC → Security Groups**, create `branchroute-prod-ec2-sg` in the BranchRoute VPC. Add only approved inbound rules:
+In **VPC → Security Groups**, create `branchroute-prod-ec2-sg` in the BranchRoute VPC, apply the existing Name tag and all five canonical mandatory tags, and add only approved inbound rules:
 
 | Port | Purpose | Allowed source |
 |---|---|---|
@@ -219,7 +241,7 @@ Do not add inbound rules for PostgreSQL `5432`, Redis `6379`, Django/Gunicorn `8
 
 ### Validate in the Console
 
-Review the security group inbound and outbound rules. Confirm there is no broad SSH rule and no public application/database/cache/monitoring port.
+Review the security group inbound and outbound rules. Confirm there is no broad SSH rule, no public application/database/cache/monitoring port, and the security group Name plus five canonical mandatory tags are present. Do not assume individual security-group rule objects use the same tag-on-create operation as the security group; their permissions and tagging support are outside this tag checklist unless separately documented.
 
 ### Gate G6
 
@@ -267,13 +289,17 @@ Launch exactly one instance in the BranchRoute public subnet with:
 - instance name `branchroute-prod-app-01`;
 - encrypted gp3 root EBS (proposed starting size: 30 GiB, if approved);
 - delete-on-termination behavior recorded and approved;
-- project, environment, owner, and cost-center tags on the instance and volume.
+- all five canonical mandatory tags on the EC2 instance and root EBS volume, in addition to the existing instance Name tag.
+
+Use `RunInstances` tag specifications for the instance and volume if available in the selected Console launch flow. If either resource can only be tagged after launch, apply its tags immediately and validate them before passing G9.
 
 Ensure EBS encryption is explicitly enabled in the launch storage settings. Do not rely on assumptions about account defaults.
 
 ### Validate in the Console
 
 Wait for the instance state and status checks to report healthy. Open the instance storage details and verify the root volume ID, type, size, encryption state, subnet, AZ, security group, IAM profile, and public addressing.
+
+Verify the five canonical mandatory tags on both the EC2 instance and root EBS volume, as well as the existing instance Name tag. Record exact tag values and whether each was applied during launch or immediately afterward.
 
 ### Gate G9
 
@@ -285,11 +311,11 @@ Pass only when one EC2 instance is operational with the intended network/securit
 
 A public IPv4 address is required for this public-subnet design unless a separately approved access/egress architecture replaces it. Decide whether the automatically assigned public IPv4 address is sufficient or whether a static Elastic IP is justified for a stable endpoint.
 
-If an Elastic IP is approved, allocate and associate it through **EC2 → Elastic IPs**, tag it, record the allocation/association, and review its cost implications. Do not allocate one automatically without the stability requirement being understood.
+If an Elastic IP is approved, allocate and associate it through **EC2 → Elastic IPs**, apply the five canonical mandatory tags at allocation if supported or immediately afterward, record the allocation/association and tag evidence, and review its cost implications. Do not allocate one automatically without the stability requirement being understood.
 
 ### Gate G10
 
-Pass when public addressing is intentional, the selected address is associated as expected, and its costs and lifecycle are recorded.
+Pass when public addressing is intentional, the selected address is associated as expected, its five canonical tags are verified if an Elastic IP was allocated, and its costs and lifecycle are recorded.
 
 ---
 
@@ -334,7 +360,7 @@ Review all relevant Console pages and record the actual resource identifiers and
 | EC2 | One operational instance with intended AMI, type, subnet, AZ, and IAM settings |
 | EBS | Root volume encryption enabled; type, size, and lifecycle recorded |
 | Addressing | Public address choice documented; Elastic IP only if justified |
-| Tags/cost | Ownership, environment, and cost-identification tags present; costs reviewed |
+| Tags/cost | Each applicable taggable Phase 1 resource has the five exact canonical key/value pairs; preserve the existing resource-specific Name tags where defined; record non-taggable configuration separately, any post-create tagging, and costs reviewed |
 
 ### Gate G12 — Phase 1 foundation acceptance
 
@@ -358,7 +384,8 @@ For each VPC, subnet, Internet Gateway, route table/route, security group, IAM c
 - selected configuration and why it was selected;
 - security implications;
 - Console location and validation evidence;
-- resource ID/name/tags (where applicable); and
+- resource ID/name/tags (where applicable);
+- presence and exact case-sensitive values of the five canonical mandatory tags on each applicable taggable resource, plus any documented tag-on-create limitation and post-create validation evidence; and
 - the corresponding AWS CLI/IaC concept for Stage 2 learning.
 
 ## Related documentation
