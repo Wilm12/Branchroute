@@ -19,7 +19,7 @@ BranchRoute is a supporter operations platform that allows branches and supporte
 - Verify transport boarding
 - Handle membership payment activation flows
 
-The project also includes production-style infrastructure using Docker, Nginx, Gunicorn, PostgreSQL, Redis, health checks, logging, automated backups, and AWS EC2 deployment.
+The project also includes production-style infrastructure using Docker, Nginx, Gunicorn, PostgreSQL, Redis, health checks, logging and AWS EC2 deployment.
 
 ---
 
@@ -405,8 +405,7 @@ This project demonstrates practical experience with:
 - Environment Management
 - Production Troubleshooting
 - Infrastructure Documentation
-- Health Checks
-- Backup Automation
+- Application monitoring with Prometheus and Grafana
 
 ---
 
